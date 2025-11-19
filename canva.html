@@ -1,0 +1,510 @@
+<!doctype html>
+<html lang="zh-TW">
+ <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>第一人稱射擊遊戲</title>
+  <script src="/_sdk/element_sdk.js"></script>
+  <style>
+    body {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      font-family: 'Arial', 'Microsoft JhengHei', sans-serif;
+      cursor: crosshair;
+    }
+    
+    html, body {
+      height: 100%;
+      width: 100%;
+    }
+    
+    #game-container {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(to bottom, #2c3e50 0%, #34495e 40%, #7f8c8d 60%, #95a5a6 100%);
+    }
+    
+    #game-container::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background-image: 
+        repeating-linear-gradient(90deg, transparent 0, transparent 98px, rgba(0,0,0,0.1) 98px, rgba(0,0,0,0.1) 100px),
+        repeating-linear-gradient(0deg, transparent 0, transparent 98px, rgba(0,0,0,0.1) 98px, rgba(0,0,0,0.1) 100px);
+      pointer-events: none;
+    }
+    
+    #ui-container {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      padding: 20px;
+      background: linear-gradient(to bottom, rgba(0,0,0,0.7), transparent);
+      color: white;
+      z-index: 10;
+    }
+    
+    #game-title {
+      font-size: 28px;
+      font-weight: bold;
+      margin: 0 0 10px 0;
+      text-shadow: 2px 2px 4px rgba(0,0,0,0.8);
+    }
+    
+    #instruction-text {
+      font-size: 16px;
+      margin: 0 0 15px 0;
+      text-shadow: 1px 1px 2px rgba(0,0,0,0.8);
+    }
+    
+    #stats {
+      display: flex;
+      gap: 30px;
+      font-size: 20px;
+      font-weight: bold;
+      text-shadow: 2px 2px 4px rgba(0,0,0,0.8);
+    }
+    
+    .target {
+      position: absolute;
+      width: 80px;
+      height: 80px;
+      cursor: crosshair;
+      transition: transform 0.1s;
+      transform-style: preserve-3d;
+    }
+    
+    .target::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: 
+        radial-gradient(circle at 30% 30%, #8B4513 0%, #654321 30%, #3d2817 100%);
+      border-radius: 50%;
+      box-shadow: 
+        inset -5px -5px 15px rgba(0,0,0,0.6),
+        inset 5px 5px 15px rgba(139,69,19,0.4),
+        0 10px 30px rgba(0,0,0,0.8),
+        0 0 0 3px #2c1810;
+    }
+    
+    .target::after {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 50%;
+      height: 50%;
+      background: 
+        radial-gradient(circle at 40% 40%, #d4af37 0%, #c5a028 50%, #8b7520 100%);
+      border-radius: 50%;
+      box-shadow: 
+        inset -2px -2px 5px rgba(0,0,0,0.5),
+        0 2px 5px rgba(212,175,55,0.3);
+    }
+    
+    .target:hover {
+      transform: scale(1.1);
+    }
+    
+    #crosshair {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 40px;
+      height: 40px;
+      pointer-events: none;
+      z-index: 100;
+    }
+    
+    .crosshair-line {
+      position: absolute;
+      background: #00ff00;
+      box-shadow: 0 0 8px rgba(0,255,0,0.8), 0 0 3px rgba(0,0,0,0.9);
+    }
+    
+    .crosshair-h {
+      top: 50%;
+      left: 0;
+      width: 35%;
+      height: 2px;
+      transform: translateY(-50%);
+    }
+    
+    .crosshair-h:nth-child(2) {
+      left: auto;
+      right: 0;
+    }
+    
+    .crosshair-v {
+      left: 50%;
+      top: 0;
+      width: 2px;
+      height: 35%;
+      transform: translateX(-50%);
+    }
+    
+    .crosshair-v:nth-child(4) {
+      top: auto;
+      bottom: 0;
+    }
+    
+    #crosshair::after {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 3px;
+      height: 3px;
+      background: #00ff00;
+      border-radius: 50%;
+      box-shadow: 0 0 6px rgba(0,255,0,1);
+    }
+    
+    .hit-marker {
+      position: absolute;
+      color: #ffff00;
+      font-size: 32px;
+      font-weight: bold;
+      pointer-events: none;
+      animation: hitFloat 0.8s ease-out forwards;
+      text-shadow: 2px 2px 4px rgba(0,0,0,0.8);
+      z-index: 50;
+    }
+    
+    @keyframes hitFloat {
+      0% {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+      100% {
+        opacity: 0;
+        transform: translateY(-50px) scale(1.5);
+      }
+    }
+    
+    .muzzle-flash {
+      position: fixed;
+      bottom: 20%;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 120px;
+      height: 120px;
+      background: radial-gradient(ellipse at center, rgba(255,150,0,0.9) 0%, rgba(255,200,0,0.6) 30%, transparent 70%);
+      pointer-events: none;
+      z-index: 99;
+      animation: flash 0.08s ease-out forwards;
+      filter: blur(2px);
+    }
+    
+    @keyframes flash {
+      0% { 
+        opacity: 1; 
+        transform: translateX(-50%) scale(0.8);
+      }
+      100% { 
+        opacity: 0; 
+        transform: translateX(-50%) scale(1.8) translateY(-20px);
+      }
+    }
+    
+    @keyframes recoil {
+      0% { transform: translate(-50%, -50%) scale(1); }
+      50% { transform: translate(-50%, -48%) scale(0.95); }
+      100% { transform: translate(-50%, -50%) scale(1); }
+    }
+    
+    .recoil {
+      animation: recoil 0.1s ease-out;
+    }
+    
+    #game-over {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      background: rgba(0,0,0,0.9);
+      padding: 40px 60px;
+      border-radius: 20px;
+      color: white;
+      text-align: center;
+      display: none;
+      z-index: 200;
+    }
+    
+    #game-over h2 {
+      font-size: 48px;
+      margin: 0 0 20px 0;
+      color: #ffdd00;
+    }
+    
+    #game-over p {
+      font-size: 24px;
+      margin: 10px 0;
+    }
+    
+    #restart-btn {
+      margin-top: 30px;
+      padding: 15px 40px;
+      font-size: 20px;
+      background: linear-gradient(to bottom, #4CAF50, #45a049);
+      color: white;
+      border: none;
+      border-radius: 10px;
+      cursor: pointer;
+      font-weight: bold;
+      box-shadow: 0 4px 8px rgba(0,0,0,0.3);
+      transition: transform 0.2s;
+    }
+    
+    #restart-btn:hover {
+      transform: scale(1.05);
+      background: linear-gradient(to bottom, #45a049, #3d8b40);
+    }
+    
+    #restart-btn:active {
+      transform: scale(0.98);
+    }
+  </style>
+  <style>@view-transition { navigation: auto; }</style>
+  <script src="/_sdk/data_sdk.js" type="text/javascript"></script>
+  <script src="https://cdn.tailwindcss.com" type="text/javascript"></script>
+ </head>
+ <body>
+  <div id="game-container">
+   <div id="ui-container">
+    <h1 id="game-title">第一人稱射擊遊戲</h1>
+    <p id="instruction-text">點擊滑鼠射擊移動的目標！</p>
+    <div id="stats">
+     <div>
+      得分: <span id="score">0</span>
+     </div>
+     <div>
+      剩餘時間: <span id="time">60</span>秒
+     </div>
+    </div>
+   </div>
+   <div id="crosshair">
+    <div class="crosshair-line crosshair-h"></div>
+    <div class="crosshair-line crosshair-h"></div>
+    <div class="crosshair-line crosshair-v"></div>
+    <div class="crosshair-line crosshair-v"></div>
+   </div>
+   <div id="game-over">
+    <h2>遊戲結束！</h2>
+    <p>最終得分: <span id="final-score">0</span></p><button id="restart-btn">重新開始</button>
+   </div>
+  </div>
+  <script>
+    const defaultConfig = {
+      game_title: "第一人稱射擊遊戲",
+      instruction_text: "點擊滑鼠射擊移動的目標！",
+      background_color: "#87ceeb",
+      target_color: "#ff4444",
+      ui_color: "#ffffff"
+    };
+
+    let config = { ...defaultConfig };
+    
+    let score = 0;
+    let timeLeft = 60;
+    let gameActive = true;
+    let targets = [];
+    let targetSpawnInterval;
+    let timerInterval;
+    
+    const gameContainer = document.getElementById('game-container');
+    const scoreElement = document.getElementById('score');
+    const timeElement = document.getElementById('time');
+    const gameOverDiv = document.getElementById('game-over');
+    const finalScoreElement = document.getElementById('final-score');
+    const restartBtn = document.getElementById('restart-btn');
+    const gameTitleElement = document.getElementById('game-title');
+    const instructionTextElement = document.getElementById('instruction-text');
+    
+    function createTarget() {
+      if (!gameActive) return;
+      
+      const target = document.createElement('div');
+      target.className = 'target';
+      
+      const maxX = window.innerWidth - 80;
+      const maxY = window.innerHeight - 80;
+      const minY = 100;
+      
+      const x = Math.random() * maxX + 20;
+      const y = Math.random() * (maxY - minY) + minY;
+      
+      target.style.left = x + 'px';
+      target.style.top = y + 'px';
+      
+      const speedX = (Math.random() - 0.5) * 3;
+      const speedY = (Math.random() - 0.5) * 3;
+      
+      target.dataset.speedX = speedX;
+      target.dataset.speedY = speedY;
+      
+      target.addEventListener('click', (e) => {
+        e.stopPropagation();
+        hitTarget(target);
+      });
+      
+      gameContainer.appendChild(target);
+      targets.push(target);
+      
+      setTimeout(() => {
+        if (target.parentNode && gameActive) {
+          target.remove();
+          targets = targets.filter(t => t !== target);
+        }
+      }, 5000);
+    }
+    
+    function hitTarget(target) {
+      if (!gameActive) return;
+      
+      score += 10;
+      scoreElement.textContent = score;
+      
+      const rect = target.getBoundingClientRect();
+      const hitMarker = document.createElement('div');
+      hitMarker.className = 'hit-marker';
+      hitMarker.textContent = '+10';
+      hitMarker.style.left = (rect.left + rect.width / 2) + 'px';
+      hitMarker.style.top = (rect.top + rect.height / 2) + 'px';
+      gameContainer.appendChild(hitMarker);
+      
+      setTimeout(() => hitMarker.remove(), 800);
+      
+      target.remove();
+      targets = targets.filter(t => t !== target);
+      
+      showMuzzleFlash();
+    }
+    
+    function showMuzzleFlash() {
+      const flash = document.createElement('div');
+      flash.className = 'muzzle-flash';
+      document.body.appendChild(flash);
+      setTimeout(() => flash.remove(), 80);
+      
+      const crosshair = document.getElementById('crosshair');
+      crosshair.classList.add('recoil');
+      setTimeout(() => crosshair.classList.remove('recoil'), 100);
+    }
+    
+    function moveTargets() {
+      targets.forEach(target => {
+        if (!target.parentNode) return;
+        
+        let x = parseFloat(target.style.left);
+        let y = parseFloat(target.style.top);
+        let speedX = parseFloat(target.dataset.speedX);
+        let speedY = parseFloat(target.dataset.speedY);
+        
+        x += speedX;
+        y += speedY;
+        
+        if (x <= 0 || x >= window.innerWidth - 60) {
+          speedX = -speedX;
+          target.dataset.speedX = speedX;
+        }
+        if (y <= 100 || y >= window.innerHeight - 60) {
+          speedY = -speedY;
+          target.dataset.speedY = speedY;
+        }
+        
+        target.style.left = x + 'px';
+        target.style.top = y + 'px';
+      });
+      
+      if (gameActive) {
+        requestAnimationFrame(moveTargets);
+      }
+    }
+    
+    function startGame() {
+      score = 0;
+      timeLeft = 60;
+      gameActive = true;
+      targets = [];
+      
+      scoreElement.textContent = score;
+      timeElement.textContent = timeLeft;
+      gameOverDiv.style.display = 'none';
+      
+      document.querySelectorAll('.target').forEach(t => t.remove());
+      
+      targetSpawnInterval = setInterval(createTarget, 800);
+      
+      timerInterval = setInterval(() => {
+        timeLeft--;
+        timeElement.textContent = timeLeft;
+        
+        if (timeLeft <= 0) {
+          endGame();
+        }
+      }, 1000);
+      
+      moveTargets();
+    }
+    
+    function endGame() {
+      gameActive = false;
+      clearInterval(targetSpawnInterval);
+      clearInterval(timerInterval);
+      
+      finalScoreElement.textContent = score;
+      gameOverDiv.style.display = 'block';
+      
+      targets.forEach(target => target.remove());
+      targets = [];
+    }
+    
+    restartBtn.addEventListener('click', startGame);
+    
+    gameContainer.addEventListener('click', (e) => {
+      if (gameActive && !e.target.classList.contains('target')) {
+        showMuzzleFlash();
+      }
+    });
+    
+    async function onConfigChange(newConfig) {
+      gameTitleElement.textContent = newConfig.game_title || defaultConfig.game_title;
+      instructionTextElement.textContent = newConfig.instruction_text || defaultConfig.instruction_text;
+    }
+    
+    if (window.elementSdk) {
+      window.elementSdk.init({
+        defaultConfig,
+        onConfigChange,
+        mapToCapabilities: (cfg) => ({
+          recolorables: [],
+          borderables: [],
+          fontEditable: undefined,
+          fontSizeable: undefined
+        }),
+        mapToEditPanelValues: (cfg) => new Map([
+          ["game_title", cfg.game_title || defaultConfig.game_title],
+          ["instruction_text", cfg.instruction_text || defaultConfig.instruction_text]
+        ])
+      });
+    }
+    
+    startGame();
+  </script>
+ <script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'9a0e1bcc5773a9cb',t:'MTc2MzUzODU0MS4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
